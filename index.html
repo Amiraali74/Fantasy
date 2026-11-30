@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دوري الأصحاب</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#f1eefa;--card:#fff;--tx:#14181f;--mu:#6b7280;--ac:#5b1a8f;--ac2:#00a85a;--bd:#e0d9f0;--A:#00a85a;--B:#e5365a;--gold:#ffd23f}
+@media(prefers-color-scheme:dark){:root{--bg:#120b1f;--card:#1e1530;--tx:#f4f0fb;--mu:#a99cc4;--ac:#b57bff;--ac2:#3ddc97;--bd:#33274d;--A:#3ddc97;--B:#ff6b8a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:0 14px 20px;max-width:560px;margin:auto}
+/* الهيدر */
+.hero{background:linear-gradient(135deg,#37003c 0%,#5b1a8f 55%,#00a85a 130%);margin:0 -14px 6px;padding:26px 14px 30px;border-radius:0 0 28px 28px;text-align:center;box-shadow:0 8px 24px rgba(55,0,60,.35)}
+.hero h2{margin:0;color:#fff;font-size:26px;letter-spacing:.5px}
+.hero p{margin:6px 0 0;color:#e6d6ff;font-size:13px}
+h1,h2,h3{margin:8px 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 4px 14px rgba(91,26,143,.10)}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:16px;margin:6px 0}
+input:focus,select:focus{outline:2px solid var(--ac);border-color:var(--ac)}
+button{background:linear-gradient(135deg,#37003c,#7b2cbf);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:15px;cursor:pointer;margin:4px 0}
+button:active{transform:scale(.97)}
+button.s{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+button.w{width:100%}
+.mu{color:var(--mu);font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}
+/* المواجهة */
+.vs{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:start}
+.vs .m{align-self:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#37003c,#7b2cbf);border-radius:50%;width:40px;height:40px;display:grid;place-items:center;font-size:13px;box-shadow:0 3px 10px rgba(91,26,143,.4)}
+.vs>.card{margin:0}
+.vs>.card:nth-child(1){border:2px solid var(--A);background:linear-gradient(180deg,rgba(0,196,106,.16),var(--card) 70%)}
+.vs>.card:nth-child(1) .big{color:var(--A)}
+.vs>.card:nth-child(3){border:2px solid var(--B);background:linear-gradient(180deg,rgba(255,77,109,.16),var(--card) 70%)}
+.vs>.card:nth-child(3) .big{color:var(--B)}
+.big{font-size:36px;font-weight:800;color:var(--ac)}
+.t{text-align:center}
+.c{color:#e0a800;font-weight:700}
+.err{color:#e5484d;font-size:14px}
+.code{font-size:30px;letter-spacing:4px;text-align:center;font-weight:800;color:var(--ac)}
+#md{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;z-index:9}
+#md>div{background:var(--card);width:100%;max-height:85vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px;max-width:560px;margin:auto}
+.b{opacity:.5}
+/* الترتيب */
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px 6px;border-bottom:1px solid var(--bd)}
+th{color:var(--mu);font-size:13px;text-align:right}
+tr.first td{background:rgba(255,210,63,.22);font-weight:800}
+tr.first td:first-child::before{content:"🏆 "}
+td b{font-size:18px;color:var(--ac)}
+</style>
+</head>
+<body>
+<div class="hero"><h2>⚽ دوري الأصحاب</h2><p>تحدّي الفانتازي بين التيمين</p></div>
+<div id="app" class="mu t">جاري التحميل…</div>
+<div id="md" onclick="if(event.target.id=='md')this.style.display='none'"><div id="mb"></div></div>
+<script>
+const URL_='https://ughdvaggwdnimhrmnncc.supabase.co',KEY='sb_publishable_wnQl7HMzevXaoNM_wVCJkQ_cJWpdRZA';
+const sb=supabase.createClient(URL_,KEY),$=s=>document.querySelector(s),app=$('#app');
+const cache={};
+async function fpl(path){if(cache[path])return cache[path];
+ const r=await fetch(URL_+'/functions/v1/fpl',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify({path})});
+ if(!r.ok)throw new Error('FPL '+r.status);const j=await r.json();cache[path]=j;return j}
+const bs=()=>fpl('/bootstrap-static/');
+let me=null,uid=null;
+const show=h=>{app.className='';app.innerHTML=h};
+const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function authScreen(msg){show(`<div class="card"><h3>تسجيل / دخول</h3><input id="em" type="email" placeholder="الإيميل"><input id="pw" type="password" placeholder="كلمة السر (6 أحرف على الأقل)">
+<div class="err">${msg||''}</div><button class="w" onclick="auth(1)">دخول</button><button class="w s" onclick="auth(0)">حساب جديد</button></div>`)}
+async function auth(login){const email=$('#em').value.trim().toLowerCase(),password=$('#pw').value;
+ const {error}=login?await sb.auth.signInWithPassword({email,password}):await sb.auth.signUp({email,password});
+ if(error)return authScreen(/not allowed/i.test(error.message)?'الإيميل ده مش مسموح':error.message);boot()}
+async function boot(){const {data:{session}}=await sb.auth.getSession();
+ if(!session)return authScreen();uid=session.user.id;
+ const {data}=await sb.from('users').select('*').eq('id',uid).maybeSingle();me=data;
+ if(!me)return idScreen();if(!me.team_id)return chooseScreen();main()}
+function idScreen(msg){show(`<div class="card"><h3>رقم الفانتازي (ID)</h3><p class="mu">من لينك صفحة فريقك في الموقع الرسمي: fantasy.premierleague.com/entry/<b>رقم</b>/event/..</p>
+<input id="fid" inputmode="numeric" placeholder="مثال: 1234567"><div class="err">${msg||''}</div><button class="w" onclick="saveId()">حفظ</button></div>`)}
+async function saveId(){const id=parseInt($('#fid').value);if(!id)return idScreen('اكتب رقم صحيح');
+ try{const e=await fpl(`/entry/${id}/`);if(!e.name)throw 0}catch{return idScreen('الـ ID ده مش لاقيه')}
+ const {data:s}=await sb.auth.getUser();
+ const {error}=await sb.from('users').insert({id:uid,email:s.user.email,fpl_id:id});
+ if(error)return idScreen(error.message);boot()}
+function chooseScreen(){show(`<div class="card"><h3>إنت دلوقتي مش في تيم</h3><button class="w" onclick="createScreen()">➕ إنشاء تيم</button><button class="w s" onclick="joinScreen()">🔗 انضمام لتيم</button><button class="w s" onclick="sb.auth.signOut().then(()=>authScreen())">خروج</button></div>`)}
+function createScreen(msg){show(`<div class="card"><h3>إنشاء تيم</h3><input id="tn" placeholder="اسم التيم"><div class="err">${msg||''}</div><button class="w" onclick="createTeam()">إنشاء</button><button class="w s" onclick="chooseScreen()">رجوع</button></div>`)}
+function curTarget(ev){return ev.find(e=>!e.finished&&new Date(e.deadline_time)>new Date())||ev[ev.length-1]}
+async function createTeam(){const name=$('#tn').value.trim();if(!name)return createScreen('اكتب الاسم');
+ const b=await bs(),sr=curTarget(b.events).id;
+ const {data,error}=await sb.from('teams').insert({name,leader_id:uid,start_round:sr}).select().single();
+ if(error)return createScreen(/limit|max/i.test(error.message)?'التيمين اتعملوا خلاص، انضم بكود':/duplicate|unique/i.test(error.message)?'الاسم ده مستخدم، اختار اسم تاني':error.message);
+ await sb.from('users').update({team_id:data.id}).eq('id',uid);
+ show(`<div class="card"><h3>تم إنشاء "${E(name)}" ✅</h3><p class="mu">ابعت الكود ده لزميلك:</p><div class="code">${data.join_code}</div><button class="w" onclick="boot()">دخول</button></div>`)}
+function joinScreen(msg){show(`<div class="card"><h3>انضمام لتيم</h3><input id="jc" placeholder="كود التيم"><div class="err">${msg||''}</div><button class="w" onclick="joinTeam()">انضمام</button><button class="w s" onclick="chooseScreen()">رجوع</button></div>`)}
+async function joinTeam(){const code=$('#jc').value.trim().toLowerCase();
+ const {data:t}=await sb.from('teams').select('id').eq('join_code',code).maybeSingle();if(!t)return joinScreen('الكود غلط');
+ const {error}=await sb.from('users').update({team_id:t.id}).eq('id',uid);
+ if(error)return joinScreen('التيم ده اتملى (عضوين بس)');boot()}
+
+/* ---------- main ---------- */
+let D={};
+async function main(){show('<p class="mu t">جاري تحميل النتايج…</p>');
+ try{const [b,teams,users,rounds,caps]=await Promise.all([bs(),sb.from('teams').select('*').then(r=>r.data||[]),sb.from('users').select('*').then(r=>r.data||[]),sb.from('rounds').select('*').then(r=>r.data||[]),sb.from('team_captains').select('*').then(r=>r.data||[])]);
+ D={b,teams,users,rounds,caps};
+ for(const u of users){if(!u.fpl_id)continue;try{const e=await fpl(`/entry/${u.fpl_id}/`);u.mname=e.player_first_name+' '+e.player_last_name;u.tname=e.name}catch{u.mname=u.email}}
+ await finalize();render()}catch(e){show('<div class="card err">حصل خطأ: '+E(e.message)+'</div><button onclick="main()">إعادة</button>')}}
+const members=t=>D.users.filter(u=>u.team_id==t.id);
+function capOf(t,r){const l=D.caps.filter(c=>c.team_id==t.id&&c.round<=r).sort((a,b)=>b.round-a.round)[0];return l?l.player_id:t.leader_id}
+async function score(t,r){const ms=members(t);let sum=0,hits=0,pts={};
+ for(const u of ms){const p=await fpl(`/entry/${u.fpl_id}/event/${r}/picks/`);const x=p.entry_history.points,h=p.entry_history.event_transfers_cost;pts[u.id]=x;hits+=h}
+ const c=capOf(t,r);for(const u of ms)sum+=pts[u.id]*(u.id==c?2:1);return{total:sum-hits,hits,pts,cap:c}}
+async function finalize(){const [A,B]=D.teams;if(!A||!B||members(A).length<2||members(B).length<2)return;
+ const sr=Math.max(A.start_round||1,B.start_round||1);
+ for(const e of D.b.events.filter(e=>e.finished&&e.id>=sr)){
+  if(D.rounds.some(r=>r.round==e.id))continue;
+  const a=await score(A,e.id),b=await score(B,e.id);
+  const la=a.total>b.total?3:a.total==b.total?1:0,lb=b.total>a.total?3:a.total==b.total?1:0,tie=a.total==b.total;
+  const rows=[{round:e.id,team_id:A.id,player1_points:0,player2_points:0,hits:a.hits,captain_id:a.cap,total:a.total,league_points:la,tie},{round:e.id,team_id:B.id,player1_points:0,player2_points:0,hits:b.hits,captain_id:b.cap,total:b.total,league_points:lb,tie}];
+  const {error}=await sb.from('rounds').upsert(rows,{onConflict:'round,team_id',ignoreDuplicates:true});if(!error)D.rounds.push(...rows)}}
+async function render(){const {b,teams,rounds}=D,[A,B]=teams;const cur=b.events.find(e=>e.is_current)||b.events[0];
+ const tgt=curTarget(b.events),locked=new Date(tgt.deadline_time)<=new Date();
+ const myT=teams.find(t=>t.id==me.team_id),amLeader=myT&&myT.leader_id==uid;
+ const pts=t=>rounds.filter(r=>r.team_id==t.id).reduce((s,r)=>s+r.league_points,0);
+ let live={};if(A&&B&&members(A).length==2&&members(B).length==2&&cur.id>=Math.max(A.start_round||1,B.start_round||1)){try{live[A.id]=await score(A,cur.id);live[B.id]=await score(B,cur.id)}catch{}}
+ const card=t=>{if(!t)return'<div class="card t mu">بانتظار التيم التاني…</div>';const c=capOf(t,cur.id);
+  return`<div class="card t"><h3>${E(t.name)}</h3><div class="big">${live[t.id]?live[t.id].total:'–'}</div><div class="mu">الجولة ${cur.id}${cur.finished?' (انتهت)':' (لايف)'}</div>
+  ${members(t).map(u=>`<div class="row"><span>${E(u.mname||u.email)} ${u.id==c?'<span class="c">⭐x2</span>':''}</span><button class="s" onclick="lineup('${u.id}',${cur.id})">التشكيلة</button></div>`).join('')}
+  ${t.id==me.team_id?`<div class="mu">كود الانضمام: ${t.join_code}</div>`:''}</div>`};
+ let capUI='';
+ if(amLeader){const cur_c=capOf(myT,tgt.id);capUI=`<div class="card"><h3>كابتن التيم - الجولة ${tgt.id}</h3>${locked?'<p class="mu">الاختيار اتقفل (الـ deadline عدّى)</p>':`<p class="mu">آخر ميعاد: ${new Date(tgt.deadline_time).toLocaleString('ar-EG')}</p>`}
+  <select id="cp" ${locked?'disabled':''}>${members(myT).map(u=>`<option value="${u.id}" ${u.id==cur_c?'selected':''}>${E(u.mname||u.email)}</option>`).join('')}</select>${locked?'':'<button class="w" onclick="setCap('+tgt.id+')">حفظ الكابتن</button>'}</div>`}
+ const renameUI=amLeader?`<div class="card"><h3>اسم التيم</h3><input id="rn" value="${E(myT.name)}" placeholder="اسم جديد للتيم"><button class="w" onclick="renameTeam()">حفظ الاسم</button></div>`:'';
+ const sorted=teams.map(t=>[t,pts(t)]).sort((x,y)=>y[1]-x[1]);
+ show(`<div class="card"><div class="vs">${card(A)}<div class="m">VS</div>${card(B)}</div></div>${capUI}${renameUI}
+ <div class="card"><h3>ترتيب الدوري</h3><table><tr><th>التيم</th><th>نقاط</th></tr>${sorted.map(([t,p],i)=>`<tr class="${i==0&&p>0?'first':''}"><td>${E(t.name)}</td><td><b>${p}</b></td></tr>`).join('')}</table>
+ <p class="mu">الفوز 3 • التعادل 1 • الخسارة 0 — تتسجل لما الجولة تخلص رسمياً</p></div>
+ <button class="s w" onclick="main()">🔄 تحديث</button><button class="s w" onclick="sb.auth.signOut().then(()=>authScreen())">خروج</button>`)}
+async function renameTeam(){const name=$('#rn').value.trim();if(!name)return alert('اكتب اسم');
+ const {error}=await sb.from('teams').update({name}).eq('id',me.team_id);
+ if(error)return alert('خطأ: '+error.message);alert('اتغير الاسم ✅');main()}
+async function setCap(r){const {error}=await sb.from('team_captains').upsert({team_id:me.team_id,round:r,player_id:$('#cp').value});
+ if(error)return alert('خطأ: '+error.message);alert('اتحفظ ✅');main()}
+async function lineup(id,r){const u=D.users.find(x=>x.id==id);$('#md').style.display='flex';$('#mb').innerHTML='<p class="mu">جاري التحميل…</p>';
+ try{const [p,l]=await Promise.all([fpl(`/entry/${u.fpl_id}/event/${r}/picks/`),fpl(`/event/${r}/live/`)]);
+ const el={};D.b.elements.forEach(e=>el[e.id]=e);const lv={};l.elements.forEach(e=>lv[e.id]=e.stats.total_points);
+ $('#mb').innerHTML=`<h3>${E(u.mname)} — الجولة ${r}</h3><p class="mu">${E(u.tname||'')} • الإجمالي ${p.entry_history.points} • hits ${p.entry_history.event_transfers_cost}</p>`+
+ p.picks.map(k=>`<div class="row ${k.position>11?'b':''}"><span>${E(el[k.element]?.web_name)} ${k.is_captain?'<span class="c">(C)</span>':''}${k.is_vice_captain?' (V)':''}</span><b>${(lv[k.element]||0)*k.multiplier}</b></div>`).join('')+'<button class="w s" onclick="$(\'#md\').style.display=\'none\'">إغلاق</button>'}
+ catch(e){$('#mb').innerHTML='<p class="err">تعذر التحميل</p>'}}
+boot();
+</script>
+</body>
+</html>
