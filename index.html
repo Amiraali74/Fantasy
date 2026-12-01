@@ -220,6 +220,7 @@ async function main(){
 
   teams.sort((a,b)=>String(a.created_at||a.id).localeCompare(String(b.created_at||b.id)));
   D={b,teams,users,rounds,caps,warn:''};
+  await sb.from('gw_deadlines').upsert(b.events.map(e=>({round:e.id,deadline:e.deadline_time})));
 
   for(const u of users){
    if(!u.fpl_id)continue;
