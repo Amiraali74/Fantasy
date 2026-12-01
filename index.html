@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -138,7 +137,8 @@ async function boot(){
  const {data:{session}}=await sb.auth.getSession();
  if(!session)return authScreen();
  uid=session.user.id;
- const {data}=await sb.from('users').select('*').eq('id',uid).maybeSingle();
+ const {data,error}=await sb.from('users').select('*').eq('id',uid).maybeSingle();
+ if(error)return show('<div class="card err">حصل خطأ: '+E(error.message)+'</div><button onclick="boot()">إعادة</button>');
  me=data;
  if(!me)return idScreen();
  if(!me.team_id)return chooseScreen();
@@ -199,19 +199,27 @@ async function joinTeam(){
 
 let D={};
 
+async function getAll(table){
+ const {data,error}=await sb.from(table).select('*');
+ if(error)throw new Error(table+': '+error.message);
+ return data||[];
+}
+
 async function main(){
  show('<p class="mu t">جاري تحميل النتايج…</p>');
  try{
+  Object.keys(cache).forEach(k=>delete cache[k]);
+
   const [b,teams,users,rounds,caps]=await Promise.all([
    bs(),
-   sb.from('teams').select('*').then(r=>r.data||[]),
-   sb.from('users').select('*').then(r=>r.data||[]),
-   sb.from('rounds').select('*').then(r=>r.data||[]),
-   sb.from('team_captains').select('*').then(r=>r.data||[])
+   getAll('teams'),
+   getAll('users'),
+   getAll('rounds'),
+   getAll('team_captains')
   ]);
 
   teams.sort((a,b)=>String(a.created_at||a.id).localeCompare(String(b.created_at||b.id)));
-  D={b,teams,users,rounds,caps};
+  D={b,teams,users,rounds,caps,warn:''};
 
   for(const u of users){
    if(!u.fpl_id)continue;
@@ -224,8 +232,13 @@ async function main(){
    }
   }
 
-  await finalize();
-  render();
+  try{
+   await finalize();
+  }catch(e){
+   D.warn='تعذر تسجيل نتيجة جولة، هنحاول تاني عند التحديث: '+e.message;
+  }
+
+  await render();
 
  }catch(e){
   show('<div class="card err">حصل خطأ: '+E(e.message)+'</div><button onclick="main()">إعادة</button>');
@@ -245,13 +258,20 @@ function capOf(t,r){
 
 async function score(t,r){
  const ms=members(t);
- let sum=0,hits=0,pts={};
+ const ev=D.b.events.find(e=>e.id==r);
+ let sum=0,hits=0,pts={},lv=null;
+
+ if(!ev.data_checked){
+  const l=await fpl(`/event/${r}/live/`);
+  lv={};
+  l.elements.forEach(e=>lv[e.id]=e.stats.total_points);
+ }
 
  for(const u of ms){
   const p=await fpl(`/entry/${u.fpl_id}/event/${r}/picks/`);
-  const x=p.entry_history.points,h=p.entry_history.event_transfers_cost;
+  const x=lv?p.picks.reduce((s,k)=>s+(lv[k.element]||0)*k.multiplier,0):p.entry_history.points;
   pts[u.id]=x;
-  hits+=h;
+  hits+=p.entry_history.event_transfers_cost;
  }
 
  const c=capOf(t,r);
@@ -265,7 +285,7 @@ async function finalize(){
  if(!allFull())return;
  const sr=startRound();
 
- for(const e of D.b.events.filter(e=>e.finished&&e.id>=sr)){
+ for(const e of D.b.events.filter(e=>e.finished&&e.data_checked&&e.id>=sr)){
   if(D.rounds.some(r=>r.round==e.id))continue;
 
   const sc=[];
@@ -286,7 +306,8 @@ async function finalize(){
   }));
 
   const {error}=await sb.from('rounds').upsert(rows,{onConflict:'round,team_id',ignoreDuplicates:true});
-  if(!error)D.rounds.push(...rows);
+  if(error)throw new Error('الجولة '+e.id+': '+error.message);
+  D.rounds.push(...rows);
  }
 }
 
@@ -301,9 +322,13 @@ async function render(){
  let live={};
 
  if(started){
-  try{
-   for(const t of teams)live[t.id]=await score(t,cur.id);
-  }catch{}
+  for(const t of teams){
+   try{
+    live[t.id]=await score(t,cur.id);
+   }catch(e){
+    D.warn='تعذر تحميل نقاط بعض التيمات: '+e.message;
+   }
+  }
  }
 
  const st=t=>{
@@ -348,7 +373,9 @@ async function render(){
 
  const sorted=teams.map(t=>[t,st(t)]).sort((x,y)=>y[1].pts-x[1].pts||y[1].tot-x[1].tot);
 
- show(`<div class="teams">${teams.map(card).join('')}</div>${waiting}${capUI}${renameUI}
+ const warnUI=D.warn?`<div class="card err">${E(D.warn)}</div>`:'';
+
+ show(`${warnUI}<div class="teams">${teams.map(card).join('')}</div>${waiting}${capUI}${renameUI}
  <div class="card"><h3>ترتيب الدوري</h3>
  <table><tr><th>التيم</th><th>لعب</th><th>فوز</th><th>تاني</th><th>خسارة</th><th>نقاط</th></tr>
  ${sorted.map(([t,s],i)=>`<tr class="${i==0&&s.p>0?'first':''}"><td>${E(t.name)}</td><td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td><td><b>${s.pts}</b></td></tr>`).join('')}
@@ -392,7 +419,7 @@ async function lineup(id,r){
   l.elements.forEach(e=>lv[e.id]=e.stats.total_points);
 
   $('#mb').innerHTML=`<h3>${E(u.mname)} — الجولة ${r}</h3>
-  <p class="mu">${E(u.tname||'')} • الإجمالي ${p.entry_history.points} • hits ${p.entry_history.event_transfers_cost}</p>`+
+  <p class="mu">${E(u.tname||'')} • الإجمالي ${D.b.events.find(e=>e.id==r).data_checked?p.entry_history.points:p.picks.reduce((s,k)=>s+(lv[k.element]||0)*k.multiplier,0)} • hits ${p.entry_history.event_transfers_cost}</p>`+
   p.picks.map(k=>`<div class="row ${k.position>11?'b':''}"><span>${E(el[k.element]?.web_name)} ${k.is_captain?'<span class="c">(C)</span>':''}${k.is_vice_captain?' (V)':''}</span><b>${(lv[k.element]||0)*k.multiplier}</b></div>`).join('')+
   '<button class="w s" onclick="$(\'#md\').style.display=\'none\'">إغلاق</button>';
 
