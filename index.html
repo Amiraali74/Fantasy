@@ -128,8 +128,9 @@ function authScreen(msg){
 
 async function auth(login){
  const email=$('#em').value.trim().toLowerCase(),password=$('#pw').value;
- const {error}=login?await sb.auth.signInWithPassword({email,password}):await sb.auth.signUp({email,password});
+ const {data,error}=login?await sb.auth.signInWithPassword({email,password}):await sb.auth.signUp({email,password});
  if(error)return authScreen(/not allowed|database error/i.test(error.message)?'الإيميل ده مش مسموح':error.message);
+ if(!login&&!data.session)return authScreen('اتبعتلك إيميل تأكيد، افتحه وبعدين دوس دخول');
  boot();
 }
 
@@ -178,7 +179,8 @@ async function createTeam(){
  const b=await bs(),sr=curTarget(b.events).id;
  const {data,error}=await sb.from('teams').insert({name,leader_id:uid,start_round:sr}).select().single();
  if(error)return createScreen(/limit|max/i.test(error.message)?'الـ 5 تيمات اتعملوا خلاص، انضم بكود':/duplicate|unique/i.test(error.message)?'الاسم ده مستخدم، اختار اسم تاني':error.message);
- await sb.from('users').update({team_id:data.id}).eq('id',uid);
+ const {error:le}=await sb.from('users').update({team_id:data.id}).eq('id',uid);
+ if(le)return joinScreen('التيم اتعمل بس ربطك بيه فشل. ماتعملش تيم تاني، انضم بالكود '+data.join_code+' ('+E(le.message)+')');
  show(`<div class="card"><h3>تم إنشاء "${E(name)}" ✅</h3><p class="mu">ابعت الكود ده لزميلك:</p><div class="code">${data.join_code}</div><button class="w" onclick="boot()">دخول</button></div>`);
 }
 
@@ -191,7 +193,7 @@ async function joinTeam(){
  const {data:t}=await sb.from('teams').select('id').eq('join_code',code).maybeSingle();
  if(!t)return joinScreen('الكود غلط');
  const {error}=await sb.from('users').update({team_id:t.id}).eq('id',uid);
- if(error)return joinScreen('التيم ده اتملى (عضوين بس)');
+ if(error)return joinScreen(/team full/i.test(error.message)?'التيم ده اتملى (عضوين بس)':'خطأ: '+E(error.message));
  boot();
 }
 
@@ -284,6 +286,8 @@ async function score(t,r){
 async function finalize(){
  const T=D.teams;
  if(!allFull())return;
+ const {data:adm}=await sb.rpc('is_admin');
+ if(adm===false)return;
  const sr=startRound();
 
  for(const e of D.b.events.filter(e=>e.finished&&e.data_checked&&e.id>=sr)){
