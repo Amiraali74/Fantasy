@@ -66,6 +66,31 @@ td b{font-size:18px;color:var(--ac)}
 .bench{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:10px 4px 2px}
 .bench .pr{margin:0 0 8px}
 .bench .tg{text-align:center;color:var(--mu);font-size:12px;margin:0 0 6px}
+.nav{display:flex;gap:8px;margin:10px 0}
+.nav button{flex:1;margin:0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}
+.chip{flex:0 0 auto;margin:0;padding:6px 14px;font-size:13px;border-radius:999px}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.pc{background:linear-gradient(160deg,#37003c,#7b2cbf);border-radius:16px;padding:8px;color:#fff;box-shadow:0 4px 14px rgba(91,26,143,.25);border:2px solid transparent}
+.pc.ok{border-color:#3ddc97}.pc.bad{border-color:#ff6b8a}
+.pc .top{display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:11px;margin-bottom:6px}
+.pc .top span{background:#ffffff26;border-radius:8px;padding:3px 7px;white-space:nowrap}
+.pc .art{background:radial-gradient(circle at 50% 25%,#3ddc97 0,#00a85a 50%,#0b6b45 100%);border:2px solid #ffffff44;border-radius:12px;padding:10px 6px;text-align:center;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:6px}
+.pc .qi{height:84px;max-width:100%;object-fit:contain;filter:drop-shadow(0 3px 4px #0006)}
+.pc.dim{opacity:.55}
+textarea{width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px;margin:6px 0;font-family:inherit}
+.pc .qt{font-weight:800;font-size:14px;line-height:1.5;color:#fff;text-shadow:0 1px 3px #0007}
+.pc .ans{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.pc .ans button{margin:0;padding:8px 4px;font-size:14px;font-weight:700;background:#ffffff26;border:1px solid #ffffff55}
+.pc .ans button small{display:block;font-size:11px;font-weight:400;opacity:.9}
+.pc .ans button.yes.on{background:#00a85a;border-color:#fff}
+.pc .ans button.no.on{background:#e5365a;border-color:#fff}
+.pc .ans button:disabled{opacity:.65;cursor:default}
+.pc .ad{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:8px;font-size:11px}
+.pc .ad button{margin:0;padding:3px 8px;font-size:11px;color:#fff;border-color:#fff8}
+.pc .ad button.cur{background:#3ddc97;color:#14181f;border-color:#3ddc97}
+.pc .ad .sp{flex:1}
+.pt2 td small{display:block;color:var(--mu);font-size:12px;font-weight:400}
 </style>
 </head>
 <body>
@@ -332,6 +357,7 @@ async function finalize(){
 }
 
 async function render(){
+ P.on=false;
  const {b,teams,rounds}=D;
  const cur=b.events.find(e=>e.is_current)||b.events[0];
  const tgt=curTarget(b.events),locked=new Date(tgt.deadline_time)<=new Date();
@@ -399,7 +425,7 @@ async function render(){
 
  const warnUI=D.warn?`<div class="card err">${E(D.warn)}</div>`:'';
 
- show(`${warnUI}<div class="teams">${teams.map(card).join('')}</div>${waiting}${capUI}${renameUI}
+ show(`${nav('l')}${warnUI}<div class="teams">${teams.map(card).join('')}</div>${waiting}${capUI}${renameUI}
  <div class="card"><h3>ترتيب الدوري</h3>
  <table><tr><th>التيم</th><th>لعب</th><th>فوز</th><th>تاني</th><th>خسارة</th><th>نقاط</th></tr>
  ${sorted.map(([t,s],i)=>`<tr class="${i==0&&s.p>0?'first':''}"><td>${E(t.name)}</td><td>${s.p}</td><td>${s.w}</td><td>${s.d}</td><td>${s.l}</td><td><b>${s.pts}</b></td></tr>`).join('')}
@@ -463,6 +489,213 @@ async function lineup(id,r){
   $('#mb').innerHTML='<p class="err">تعذر التحميل: '+E(e.message)+'</p>';
  }
 }
+
+/* ---------- التوقعات ---------- */
+
+let P={q:[],a:[],round:null,adm:false};
+
+const BALL='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#fff" stroke="#14181f" stroke-width="4"/><polygon points="50,32 67,44 61,64 39,64 33,44" fill="#14181f"/><path d="M50 32V6M67 44l26-8M61 64l16 22M39 64L23 86M33 44L7 36" stroke="#14181f" stroke-width="4" fill="none"/></svg>');
+
+const TEAM=c=>(D.b.teams||[]).find(t=>t.short_name==String(c||'').toUpperCase());
+
+function qImg(q){
+ if(q.image)return q.image;
+ const t=TEAM(q.team);
+ if(!t)return BALL;
+ return q.img_kind=='badge'
+  ?`https://resources.premierleague.com/premierleague/badges/100/t${t.code}.png`
+  :`https://fantasy.premierleague.com/dist/img/shirts/standard/shirt_${t.code}-110.png`;
+}
+
+const nav=on=>`<div class="nav"><button class="${on=='l'?'':'s'}" onclick="render()">⚽ الدوري</button><button class="${on=='p'?'':'s'}" onclick="predictions()">🎯 التوقعات</button></div>`;
+
+async function predictions(r){
+ show('<p class="mu t">جاري تحميل التوقعات…</p>');
+ try{
+  const [q,a,adm]=await Promise.all([getAll('pred_questions'),getAll('pred_answers'),sb.rpc('is_admin')]);
+  P.q=q.sort((x,y)=>x.round-y.round||x.idx-y.idx);
+  P.a=a;
+  P.adm=adm.data===true;
+  const rounds=[...new Set(P.q.map(x=>x.round))].sort((x,y)=>x-y);
+  const want=r||curTarget(D.b.events).id;
+  P.round=rounds.includes(want)?want:(rounds[rounds.length-1]||null);
+  drawPred();
+ }catch(e){
+  const miss=/pred_|relation|schema cache/i.test(e.message);
+  show(nav('p')+'<div class="card err">'+(miss?'جداول التوقعات لسه مش متعملة في Supabase، شغّل ملف الـ SQL الأول.':'حصل خطأ: '+E(e.message))+'</div><button class="w s" onclick="predictions()">إعادة</button>');
+ }
+}
+
+function drawPred(){
+ const pm={};
+ P.a.forEach(x=>pm[x.user_id+'_'+x.question_id]=x.pick);
+ const earned=(who,q)=>{
+  if(q.answer==null)return null;
+  const k=pm[who+'_'+q.id];
+  return(k==null||k!==q.answer)?0:(k?q.yes_points:q.no_points);
+ };
+ const rounds=[...new Set(P.q.map(x=>x.round))].sort((x,y)=>x-y);
+ if(!rounds.length)return show(nav('p')+'<div class="card t mu">مفيش توقعات لسه، استنوا الأدمن يضيف الكروت 🎯</div>');
+
+ P.on=true;
+ const qs=P.q.filter(x=>x.round==P.round);
+ const ev=D.b.events.find(e=>e.id==P.round);
+ const locked=!ev||new Date(ev.deadline_time)<=new Date();
+ const answered=qs.filter(q=>pm[uid+'_'+q.id]!=null).length;
+
+ const full5=answered>=5;
+ const mineRound=qs.reduce((s,q)=>s+(earned(uid,q)||0),0);
+
+ const cards=qs.map((q,qi)=>{
+  const mine=pm[uid+'_'+q.id],e=earned(uid,q);
+  const off=locked||(full5&&mine==null);
+  const res=q.answer==null||mine==null?'':(e>0?'ok':'bad');
+  const stt=q.answer!=null?(mine==null?'ما جاوبتش':(e>0?'✅ +'+e:'❌ 0')):(mine!=null?'اتحفظ ✓':(locked?'🔒':''));
+  const btn=(v,cls,txt,pts)=>`<button class="${cls} ${mine===v?'on':''}" ${off?'disabled':''} onclick="pick(${q.id},${v})">${txt}${q.answer===v?' ✔':''}<small>+${pts} نقطة</small></button>`;
+  const ad=P.adm?`<div class="ad"><span>الإجابة الصح:</span><button class="s ${q.answer===true?'cur':''}" onclick="setAns(${q.id},true)">نعم</button><button class="s ${q.answer===false?'cur':''}" onclick="setAns(${q.id},false)">لا</button><button class="s" onclick="setAns(${q.id},null)">مسح</button><span class="sp"></span><button class="s" onclick="cardForm(${q.id})">✏️ تعديل</button><button class="s" onclick="delCard(${q.id})">🗑 حذف</button></div>`:'';
+  return`<div class="pc ${res} ${(!locked&&full5&&mine==null&&q.answer==null)?'dim':''}"><div class="top"><span>#${qi+1}</span><span>${E(q.fixture||'')}</span><span>${stt}</span></div>
+  <div class="art"><img class="qi" src="${E(qImg(q))}" alt="" onerror="this.onerror=null;this.src=BALL"><div class="qt">${E(q.title)}</div></div>
+  <div class="ans">${btn(true,'yes','نعم',q.yes_points)}${btn(false,'no','لأ',q.no_points)}</div>${ad}</div>`;
+ }).join('');
+
+ const rows=D.teams.map(t=>{
+  const per=members(t).map(u=>({u,p:P.q.reduce((s,q)=>s+(earned(u.id,q)||0),0)}));
+  return{t,per,tot:per.reduce((s,x)=>s+x.p,0)};
+ }).sort((x,y)=>y.tot-x.tot);
+
+ const form=P.adm?`<div class="card"><h3>➕ إضافة كروت جولة (للأدمن)</h3>
+ <p class="mu">كارت في كل سطر، وافصل بين الحقول بـ <b>|</b> أو <b>;</b> بالترتيب: السؤال | نقط نعم | نقط لأ | كود الفريق (اختياري) | الماتش (اختياري). كود الفريق بالإنجليزي زي LIV أو MCI، والصور بتتنوع تلقائي بين قميص وشعار.</p>
+ <input id="ar" inputmode="numeric" placeholder="رقم الجولة، مثال: 15">
+ <textarea id="at" rows="8" placeholder="ليفربول يفوز على تشيلسي؟ | 9 | 5 | LIV | CHE × LIV&#10;30 هدف أو أكتر في الجولة؟ | 12 | 7"></textarea>
+ <div class="err" id="ae"></div><button class="w" onclick="addRound()">حفظ الكروت</button></div>`:'';
+
+ const chips=rounds.length>1?`<div class="chips">${rounds.map(r=>`<button class="chip ${r==P.round?'':'s'}" onclick="predictions(${r})">GW ${r}</button>`).join('')}</div>`:'';
+
+ show(`${nav('p')}
+ <div class="card"><h3>🎯 توقعات الجولة ${P.round}</h3>${chips}
+ <p class="mu">${locked?'🔒 الديدلاين عدّى، التعديل اتقفل':'آخر ميعاد للتعديل: '+new Date(ev.deadline_time).toLocaleString('ar-EG')}</p>
+ <p class="mu">اختار <b>5 كروت بس</b> من العشرة وجاوب عليهم بنعم أو لأ. لو توقعك طلع صح بتاخد النقط المكتوبة تحت اختيارك. تقدر تغيّر لحد الديدلاين، ودوسة تانية على نفس الاختيار بتمسحه وتفضيلك مكان لكارت تاني.</p>
+ <div class="mu">جاوبت <b>${answered}</b> من 5 • نقطك في الجولة: <b>${mineRound}</b></div>${P.adm?`<button class="s w" onclick="cardForm(null)">➕ إضافة كارت لهذه الجولة</button>`:''}</div>
+ <div class="pg">${cards}</div>
+ <div class="card"><h3>🏆 ترتيب التوقعات</h3>
+ <table class="pt2"><tr><th>التيم</th><th>نقاط</th></tr>
+ ${rows.map((r,i)=>`<tr class="${i==0&&r.tot>0?'first':''}"><td>${E(r.t.name)}<small>${r.per.map(x=>E(x.u.mname||x.u.email)+': '+x.p).join(' • ')}</small></td><td><b>${r.tot}</b></td></tr>`).join('')}
+ </table>
+ <p class="mu">نقط التيم = مجموع نقط العضوين من كل الجولات اللي نتيجتها اتحسمت. وتوقعات الباقي بتظهر بعد الديدلاين.</p></div>
+ ${form}
+ <button class="s w" onclick="predictions(${P.round})">🔄 تحديث</button>`);
+}
+
+async function pick(qid,v){
+ const cur=P.a.find(x=>x.user_id==uid&&x.question_id==qid);
+ const closed='الديدلاين عدّى، مينفعش تعدل';
+ if(cur&&cur.pick===v){
+  const {data,error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid).select();
+  if(error)return alert('خطأ: '+error.message);
+  if(!data.length)return alert(closed);
+  P.a=P.a.filter(x=>x!==cur);
+ }else{
+  const {error}=await sb.from('pred_answers').upsert({user_id:uid,question_id:qid,pick:v},{onConflict:'user_id,question_id'});
+  if(error)return alert(/limit/i.test(error.message)?'مسموح 5 توقعات بس في الجولة، امسح توقع الأول':/row-level|policy/i.test(error.message)?closed:'خطأ: '+error.message);
+  if(cur)cur.pick=v;else P.a.push({user_id:uid,question_id:qid,pick:v});
+ }
+ drawPred();
+}
+
+async function setAns(qid,v){
+ const {data,error}=await sb.from('pred_questions').update({answer:v}).eq('id',qid).select();
+ if(error)return alert('خطأ: '+error.message);
+ if(!data.length)return alert('مش مسموح، للأدمن بس');
+ P.q.find(x=>x.id==qid).answer=v;
+ drawPred();
+}
+
+async function addRound(){
+ const err=m=>{$('#ae').textContent=m};
+ const r=parseInt($('#ar').value);
+ if(!r)return err('اكتب رقم الجولة');
+ const lines=$('#at').value.split('\n').map(x=>x.trim()).filter(Boolean);
+ if(!lines.length)return err('اكتب الكروت');
+ const rows=[];let k=0;
+ for(let i=0;i<lines.length;i++){
+  const f=lines[i].split(/\s*[|؛;]\s*/);
+  const yes=parseInt(f[1]),no=parseInt(f[2]);
+  if(!f[0]||isNaN(yes)||isNaN(no))return err('السطر '+(i+1)+' ناقص: لازم السؤال ونقط نعم ونقط لأ');
+  const team=(f[3]||'').toUpperCase();
+  if(team&&!TEAM(team))return err('السطر '+(i+1)+': كود الفريق "'+f[3]+'" مش معروف');
+  rows.push({round:r,idx:i+1,title:f[0],yes_points:yes,no_points:no,team:team||null,fixture:f[4]||null,img_kind:team?(k++%2?'badge':'shirt'):'shirt'});
+ }
+ const {error}=await sb.from('pred_questions').insert(rows);
+ if(error)return err(/duplicate|unique/i.test(error.message)?'الجولة دي فيها كروت قبل كده':error.message);
+ alert('اتحفظ '+rows.length+' كروت ✅');
+ predictions(r);
+}
+
+function cardForm(qid){
+ const q=qid?P.q.find(x=>x.id==qid):{title:'',yes_points:'',no_points:'',team:'',fixture:'',img_kind:'shirt',image:''};
+ $('#md').style.display='flex';
+ $('#mb').innerHTML=`<h3>${qid?'✏️ تعديل الكارت':'➕ كارت جديد - الجولة '+P.round}</h3>
+ <input id="ct" placeholder="السؤال" value="${E(q.title)}">
+ <div style="display:flex;gap:8px"><input id="cy" inputmode="numeric" placeholder="نقط نعم" value="${q.yes_points}"><input id="cn" inputmode="numeric" placeholder="نقط لأ" value="${q.no_points}"></div>
+ <input id="cm" placeholder="كود الفريق (اختياري) مثال LIV" value="${E(q.team||'')}">
+ <input id="cf" placeholder="الماتش (اختياري) مثال CHE × LIV" value="${E(q.fixture||'')}">
+ <select id="ck"><option value="shirt" ${q.img_kind!='badge'?'selected':''}>صورة: قميص الفريق</option><option value="badge" ${q.img_kind=='badge'?'selected':''}>صورة: شعار الفريق</option></select>
+ <input id="ci" placeholder="رابط صورة مخصوصة (اختياري)" value="${E(q.image||'')}">
+ <div class="err" id="ce"></div>
+ <button class="w" onclick="saveCard(${qid||'null'})">حفظ</button>
+ <button class="w s" onclick="$('#md').style.display='none'">إلغاء</button>`;
+}
+
+async function saveCard(qid){
+ const err=m=>{$('#ce').textContent=m};
+ const title=$('#ct').value.trim(),yes=parseInt($('#cy').value),no=parseInt($('#cn').value);
+ const team=$('#cm').value.trim().toUpperCase();
+ if(!title||isNaN(yes)||isNaN(no))return err('اكتب السؤال ونقط نعم ونقط لأ');
+ if(team&&!TEAM(team))return err('كود الفريق "'+team+'" مش معروف');
+ const row={title,yes_points:yes,no_points:no,team:team||null,fixture:$('#cf').value.trim()||null,img_kind:$('#ck').value,image:$('#ci').value.trim()||null};
+ let error;
+ if(qid){
+  const r=await sb.from('pred_questions').update(row).eq('id',qid).select();
+  error=r.error;
+  if(!error&&!r.data.length)return err('مش مسموح، للأدمن بس');
+ }else{
+  const idx=Math.max(0,...P.q.filter(x=>x.round==P.round).map(x=>x.idx))+1;
+  ({error}=await sb.from('pred_questions').insert({...row,round:P.round,idx}));
+ }
+ if(error)return err(error.message);
+ $('#md').style.display='none';
+ predictions(P.round);
+}
+
+async function delCard(qid){
+ if(!confirm('تحذف الكارت ده؟ توقعات اللاعيبة عليه هتتمسح كمان.'))return;
+ const {data,error}=await sb.from('pred_questions').delete().eq('id',qid).select();
+ if(error)return alert('خطأ: '+error.message);
+ if(!data.length)return alert('مش مسموح، للأدمن بس');
+ P.q=P.q.filter(x=>x.id!=qid);
+ P.a=P.a.filter(x=>x.question_id!=qid);
+ if(!P.q.some(x=>x.round==P.round))return predictions();
+ drawPred();
+}
+
+/* تحديث تلقائي للنقط كل 20 ثانية وإنت في صفحة التوقعات */
+async function predRefresh(){
+ try{
+  const [q,a]=await Promise.all([getAll('pred_questions'),getAll('pred_answers')]);
+  if(!P.on)return;
+  P.q=q.sort((x,y)=>x.round-y.round||x.idx-y.idx);
+  P.a=a;
+  drawPred();
+ }catch{}
+}
+setInterval(()=>{
+ if(!P.on||document.hidden)return;
+ if($('#md').style.display=='flex')return;
+ const f=document.activeElement;
+ if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName))return;
+ if(($('#at')&&$('#at').value)||($('#ar')&&$('#ar').value))return;
+ predRefresh();
+},20000);
 
 boot();
 </script>
