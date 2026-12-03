@@ -553,9 +553,10 @@ function drawPred(){
   const stt=q.answer!=null?(mine==null?'ما جاوبتش':(e>0?'✅ +'+e:'❌ 0')):(mine!=null?'اتحفظ ✓':(locked?'🔒':''));
   const btn=(v,cls,txt,pts)=>`<button class="${cls} ${mine===v?'on':''}" ${off?'disabled':''} onclick="pick(${q.id},${v})">${txt}${q.answer===v?' ✔':''}<small>+${pts} نقطة</small></button>`;
   const ad=P.adm?`<div class="ad"><span>الإجابة الصح:</span><button class="s ${q.answer===true?'cur':''}" onclick="setAns(${q.id},true)">نعم</button><button class="s ${q.answer===false?'cur':''}" onclick="setAns(${q.id},false)">لا</button><button class="s" onclick="setAns(${q.id},null)">مسح</button><span class="sp"></span><button class="s" onclick="cardForm(${q.id})">✏️ تعديل</button><button class="s" onclick="delCard(${q.id})">🗑 حذف</button></div>`:'';
+  const cancel=(mine!=null&&!locked)?`<button class="s w" onclick="cancelPick(${q.id})">✖ إلغاء توقعي</button>`:'';
   return`<div class="pc ${res} ${(!locked&&full5&&mine==null&&q.answer==null)?'dim':''}"><div class="top"><span>#${qi+1}</span><span>${E(q.fixture||'')}</span><span>${stt}</span></div>
   <div class="art"><img class="qi" src="${E(qImg(q))}" alt="" onerror="this.onerror=null;this.src=BALL"><div class="qt">${E(q.title)}</div></div>
-  <div class="ans">${btn(true,'yes','نعم',q.yes_points)}${btn(false,'no','لأ',q.no_points)}</div>${ad}</div>`;
+  <div class="ans">${btn(true,'yes','نعم',q.yes_points)}${btn(false,'no','لأ',q.no_points)}</div>${cancel}${ad}</div>`;
  }).join('');
 
  const rows=D.teams.map(t=>{
@@ -590,15 +591,23 @@ async function pick(qid,v){
  const cur=P.a.find(x=>x.user_id==uid&&x.question_id==qid);
  const closed='الديدلاين عدّى، مينفعش تعدل';
  if(cur&&cur.pick===v){
-  const {data,error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid).select();
-  if(error)return alert('خطأ: '+error.message);
-  if(!data.length)return alert(closed);
+  const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid);
+  if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقع. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
   P.a=P.a.filter(x=>x!==cur);
  }else{
   const {error}=await sb.from('pred_answers').upsert({user_id:uid,question_id:qid,pick:v},{onConflict:'user_id,question_id'});
   if(error)return alert(/limit/i.test(error.message)?'مسموح 5 توقعات بس في الجولة، امسح توقع الأول':/row-level|policy/i.test(error.message)?closed:'خطأ: '+error.message);
   if(cur)cur.pick=v;else P.a.push({user_id:uid,question_id:qid,pick:v});
  }
+ drawPred();
+}
+
+async function cancelPick(qid){
+ const cur=P.a.find(x=>x.user_id==uid&&x.question_id==qid);
+ if(!cur)return;
+ const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid);
+ if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقع. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
+ P.a=P.a.filter(x=>x!==cur);
  drawPred();
 }
 
