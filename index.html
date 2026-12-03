@@ -52,6 +52,20 @@ td:first-child,th:first-child{text-align:right}
 tr.first td{background:rgba(255,210,63,.22);font-weight:800}
 tr.first td:first-child::before{content:"🏆 "}
 td b{font-size:18px;color:var(--ac)}
+.pt{font-size:15px}.pt b{font-size:20px;color:var(--ac)}
+.pitch{background:repeating-linear-gradient(180deg,#2f9e4f 0,#2f9e4f 44px,#36ab57 44px,#36ab57 88px);border-radius:14px;padding:14px 4px 10px;margin:10px 0;border:2px solid #e9f7ee33}
+.pr{display:flex;justify-content:space-around;align-items:flex-start;margin:0 0 12px}
+.pl{width:20%;min-width:56px;text-align:center;position:relative}
+.sh{position:relative;height:46px}
+.sh img{height:46px;width:auto;max-width:100%}
+.sh,.sh img{font-size:34px;line-height:46px}
+.bd{position:absolute;top:-2px;right:calc(50% - 30px);background:#ffd23f;color:#14181f;border-radius:50%;width:17px;height:17px;font:700 11px/17px system-ui;font-style:normal}
+.bd.v{background:#cfd8e3}
+.nm{background:#fff;color:#14181f;font-size:11px;font-weight:700;border-radius:4px 4px 0 0;padding:2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp{background:#37003c;color:#fff;font-size:12px;font-weight:700;border-radius:0 0 4px 4px;padding:1px 2px}
+.bench{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:10px 4px 2px}
+.bench .pr{margin:0 0 8px}
+.bench .tg{text-align:center;color:var(--mu);font-size:12px;margin:0 0 6px}
 </style>
 </head>
 <body>
@@ -262,7 +276,7 @@ function capOf(t,r){
 async function score(t,r){
  const ms=members(t);
  const ev=D.b.events.find(e=>e.id==r);
- let sum=0,hits=0,pts={},lv=null;
+ let sum=0,hits=0,pts={},ph={},lv=null;
 
  if(!ev.data_checked){
   const l=await fpl(`/event/${r}/live/`);
@@ -274,13 +288,14 @@ async function score(t,r){
   const p=await fpl(`/entry/${u.fpl_id}/event/${r}/picks/`);
   const x=lv?p.picks.reduce((s,k)=>s+(lv[k.element]||0)*k.multiplier,0):p.entry_history.points;
   pts[u.id]=x;
+  ph[u.id]=p.entry_history.event_transfers_cost;
   hits+=p.entry_history.event_transfers_cost;
  }
 
  const c=capOf(t,r);
  for(const u of ms)sum+=pts[u.id]*(u.id==c?2:1);
 
- return{total:sum-hits,hits,pts,cap:c};
+ return{total:sum-hits,hits,pts,ph,cap:c};
 }
 
 async function finalize(){
@@ -356,7 +371,11 @@ async function render(){
   <div class="big">${live[t.id]?live[t.id].total:'–'}</div>
   <div class="mu">الجولة ${cur.id}${cur.finished?' (انتهت)':' (لايف)'}</div>
   ${rk?`<div class="mu">المركز <b>${rk}</b> في الجولة</div>`:`<div class="mu">${members(t).length}/2 أعضاء</div>`}
-  ${members(t).map(u=>`<div class="row"><span>${E(u.mname||u.email)} ${u.id==c?'<span class="c">⭐x2</span>':''}</span><button class="s" onclick="lineup('${u.id}',${cur.id})">التشكيلة</button></div>`).join('')}
+  ${members(t).map(u=>{
+   const L=live[t.id],raw=L?L.pts[u.id]:null,isC=u.id==c,h=L?L.ph[u.id]:0;
+   const pt=raw==null?'<div class="pt mu">–</div>':`<div class="pt"><b>${raw*(isC?2:1)}</b>${isC?` <span class="mu">(${raw}×2)</span>`:''}${h>0?` <span class="err">هيتس -${h}</span>`:''}</div>`;
+   return`<div class="row"><span>${E(u.mname||u.email)} ${isC?'<span class="c">⭐x2</span>':''}</span>${pt}<button class="s" onclick="lineup('${u.id}',${cur.id})">التشكيلة</button></div>`;
+  }).join('')}
   ${t.id==me.team_id?`<div class="mu">كود الانضمام: ${t.join_code}</div>`:''}
   </div>`;
  };
@@ -423,9 +442,21 @@ async function lineup(id,r){
   const lv={};
   l.elements.forEach(e=>lv[e.id]=e.stats.total_points);
 
+  const tot=D.b.events.find(e=>e.id==r).data_checked?p.entry_history.points:p.picks.reduce((s,k)=>s+(lv[k.element]||0)*k.multiplier,0);
+  const shirt=e=>e.team_code?`https://fantasy.premierleague.com/dist/img/shirts/standard/shirt_${e.team_code}${e.element_type==1?'_1':''}-66.png`:'';
+  const pc=(k,bench)=>{
+   const e=el[k.element]||{},pts=(lv[k.element]||0)*(bench?1:k.multiplier);
+   return`<div class="pl"><div class="sh"><img src="${shirt(e)}" alt="" onerror="this.replaceWith(document.createTextNode('👕'))">${k.is_captain?'<i class="bd">C</i>':k.is_vice_captain?'<i class="bd v">V</i>':''}</div><div class="nm">${E(e.web_name)}</div><div class="pp">${pts}</div></div>`;
+  };
+  const st=p.picks.filter(k=>k.position<=11),bn=p.picks.filter(k=>k.position>11).sort((x,y)=>x.position-y.position);
+  const rowsH=[1,2,3,4].map(tp=>{
+   const g=st.filter(k=>(el[k.element]||{}).element_type==tp);
+   return g.length?`<div class="pr">${g.map(k=>pc(k,false)).join('')}</div>`:'';
+  }).join('');
   $('#mb').innerHTML=`<h3>${E(u.mname)} — الجولة ${r}</h3>
-  <p class="mu">${E(u.tname||'')} • الإجمالي ${D.b.events.find(e=>e.id==r).data_checked?p.entry_history.points:p.picks.reduce((s,k)=>s+(lv[k.element]||0)*k.multiplier,0)} • hits ${p.entry_history.event_transfers_cost}</p>`+
-  p.picks.map(k=>`<div class="row ${k.position>11?'b':''}"><span>${E(el[k.element]?.web_name)} ${k.is_captain?'<span class="c">(C)</span>':''}${k.is_vice_captain?' (V)':''}</span><b>${(lv[k.element]||0)*k.multiplier}</b></div>`).join('')+
+  <p class="mu">${E(u.tname||'')} • الإجمالي ${tot} • hits ${p.entry_history.event_transfers_cost}</p>
+  <div class="pitch">${rowsH}</div>
+  <div class="bench"><div class="tg">الاحتياطي</div><div class="pr">${bn.map(k=>pc(k,true)).join('')}</div></div>`+
   '<button class="w s" onclick="$(\'#md\').style.display=\'none\'">إغلاق</button>';
 
  }catch(e){
