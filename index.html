@@ -516,6 +516,8 @@ async function predictions(r){
   P.q=q.sort((x,y)=>x.round-y.round||x.idx-y.idx);
   P.a=a;
   P.adm=adm.data===true;
+  P.pend={};
+  P.lastSave=null;
   const rounds=[...new Set(P.q.map(x=>x.round))].sort((x,y)=>x-y);
   const want=r||curTarget(D.b.events).id;
   P.round=rounds.includes(want)?want:(rounds[rounds.length-1]||null);
@@ -528,6 +530,9 @@ async function predictions(r){
 
 function drawPred(){
  const pm={};
+ const pend=P.pend||{};
+ const curAns=q=>(pend[q.id]!==undefined?pend[q.id]:q.answer);
+ const npend=Object.keys(pend).length;
  P.a.forEach(x=>pm[x.user_id+'_'+x.question_id]=x.pick);
  const earned=(who,q)=>{
   if(q.answer==null)return null;
@@ -551,8 +556,8 @@ function drawPred(){
   const off=locked||(full5&&mine==null);
   const res=q.answer==null||mine==null?'':(e>0?'ok':'bad');
   const stt=q.answer!=null?(mine==null?'ما جاوبتش':(e>0?'✅ +'+e:'❌ 0')):(mine!=null?'اتحفظ ✓':(locked?'🔒':''));
-  const btn=(v,cls,txt,pts)=>`<button class="${cls} ${mine===v?'on':''}" ${off?'disabled':''} onclick="pick(${q.id},${v})">${txt}${q.answer===v?' ✔':''}<small>+${pts} نقطة</small></button>`;
-  const ad=P.adm?`<div class="ad"><span>الإجابة الصح:</span><button class="s ${q.answer===true?'cur':''}" onclick="setAns(${q.id},true)">نعم</button><button class="s ${q.answer===false?'cur':''}" onclick="setAns(${q.id},false)">لا</button><button class="s" onclick="setAns(${q.id},null)">مسح</button><span class="sp"></span><button class="s" onclick="cardForm(${q.id})">✏️ تعديل</button><button class="s" onclick="delCard(${q.id})">🗑 حذف</button></div>`:'';
+  const btn=(v,cls,txt,pts)=>`<button class="${cls} ${mine===v?'on':''}" ${off?'disabled':''} onclick="pick(${q.id},${v})">${txt}${curAns(q)===v?' ✔':''}<small>+${pts} نقطة</small></button>`;
+  const ad=P.adm?`<div class="ad"><span>الإجابة الصح:</span><button class="s ${curAns(q)===true?'cur':''}" onclick="markAns(${q.id},true)">نعم</button><button class="s ${curAns(q)===false?'cur':''}" onclick="markAns(${q.id},false)">لا</button><button class="s" onclick="markAns(${q.id},null)">مسح الإجابة</button><span class="sp"></span><button class="s" onclick="cardForm(${q.id})">✏️ تعديل</button><button class="s" onclick="delCard(${q.id})">🗑 حذف</button></div>`:'';
   const cancel=(mine!=null&&!locked)?`<button class="s w" onclick="cancelPick(${q.id})">✖ إلغاء توقعي</button>`:'';
   return`<div class="pc ${res} ${(!locked&&full5&&mine==null&&q.answer==null)?'dim':''}"><div class="top"><span>#${qi+1}</span><span>${E(q.fixture||'')}</span><span>${stt}</span></div>
   <div class="art"><img class="qi" src="${E(qImg(q))}" alt="" onerror="this.onerror=null;this.src=BALL"><div class="qt">${E(q.title)}</div></div>
@@ -576,14 +581,20 @@ function drawPred(){
  <div class="card"><h3>🎯 توقعات الجولة ${P.round}</h3>${chips}
  <p class="mu">${locked?'🔒 الديدلاين عدّى، التعديل اتقفل':'آخر ميعاد للتعديل: '+new Date(ev.deadline_time).toLocaleString('ar-EG')}</p>
  <p class="mu">اختار <b>5 كروت بس</b> من العشرة وجاوب عليهم بنعم أو لأ. لو توقعك طلع صح بتاخد النقط المكتوبة تحت اختيارك. تقدر تغيّر لحد الديدلاين، ودوسة تانية على نفس الاختيار بتمسحه وتفضيلك مكان لكارت تاني.</p>
- <div class="mu">جاوبت <b>${answered}</b> من 5 • نقطك في الجولة: <b>${mineRound}</b></div>${P.adm?`<button class="s w" onclick="cardForm(null)">➕ إضافة كارت لهذه الجولة</button>`:''}</div>
+ <div class="mu">جاوبت <b>${answered}</b> من 5 • نقطك في الجولة: <b>${mineRound}</b></div>
+ ${P.adm&&npend?`<div class="mu">⚠️ في <b>${npend}</b> تغيير مش محفوظ لسه — انزل تحت واضغط حفظ نتائج التوقعات.</div>`:''}${P.adm?`<button class="s w" onclick="cardForm(null)">➕ إضافة كارت لهذه الجولة</button>`:''}</div>
  <div class="pg">${cards}</div>
+ ${P.adm?`<div class="card"><h3>💾 نتائج الجولة ${P.round}</h3>
+ <p class="mu">${npend?'في <b>'+npend+'</b> كارت اتغير ومش محفوظ لسه. راجعهم وبعدين احفظ.':'مفيش تغييرات مش محفوظة. غيّر الإجابة الصح من على الكروت وبعدين احفظ.'}</p>
+ ${npend?`<button class="w" onclick="saveResults()">💾 حفظ نتائج التوقعات</button><button class="s w" onclick="undoResults()">↩️ تراجع عن التغييرات</button>`:''}
+ ${P.lastSave?`<button class="s w" onclick="undoLastSave()">↩️ رجوع لآخر حفظ</button>`:''}</div>`:''}
  <div class="card"><h3>🏆 ترتيب التوقعات</h3>
  <table class="pt2"><tr><th>التيم</th><th>نقاط</th></tr>
  ${rows.map((r,i)=>`<tr class="${i==0&&r.tot>0?'first':''}"><td>${E(r.t.name)}<small>${r.per.map(x=>E(x.u.mname||x.u.email)+': '+x.p).join(' • ')}</small></td><td><b>${r.tot}</b></td></tr>`).join('')}
  </table>
  <p class="mu">نقط التيم = مجموع نقط العضوين من كل الجولات اللي نتيجتها اتحسمت. وتوقعات الباقي بتظهر بعد الديدلاين.</p></div>
  ${form}
+ ${(!locked&&answered>0)?`<button class="s w" onclick="cancelAll()">🗑 إلغاء جميع توقعاتي</button>`:''}
  <button class="s w" onclick="predictions(${P.round})">🔄 تحديث</button>`);
 }
 
@@ -608,6 +619,64 @@ async function cancelPick(qid){
  const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid);
  if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقع. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
  P.a=P.a.filter(x=>x!==cur);
+ drawPred();
+}
+
+async function cancelAll(){
+ const ids=P.q.filter(x=>x.round==P.round).map(x=>x.id);
+ const mine=P.a.filter(x=>x.user_id==uid&&ids.includes(x.question_id));
+ if(!mine.length)return alert('مفيش توقعات في الجولة دي تمسحها');
+ if(!confirm('تلغي كل توقعاتك في الجولة '+P.round+' وتختار من الأول؟'))return;
+ const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).in('question_id',ids);
+ if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقعات. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
+ P.a=P.a.filter(x=>!(x.user_id==uid&&ids.includes(x.question_id)));
+ drawPred();
+}
+
+function markAns(qid,v){
+ if(!P.adm)return alert('للأدمن بس');
+ P.pend=P.pend||{};
+ const q=P.q.find(x=>x.id==qid);
+ if(!q)return;
+ if((q.answer??null)===v)delete P.pend[qid];else P.pend[qid]=v;
+ drawPred();
+}
+
+async function undoResults(){
+ if(!Object.keys(P.pend||{}).length)return;
+ if(!confirm('ترجع للإجابات المحفوظة وتلغي التغييرات اللي عملتها؟'))return;
+ P.pend={};
+ drawPred();
+}
+
+async function saveResults(){
+ const pend=P.pend||{},ids=Object.keys(pend);
+ if(!ids.length)return alert('مفيش تغييرات تحفظها');
+ if(!confirm('هل تريد حفظ نتائج التوقعات؟ ('+ids.length+' كارت)'))return;
+ const snap={};
+ for(const id of ids){
+  const q=P.q.find(x=>x.id==id);
+  snap[id]=q?q.answer:null;
+  const {data,error}=await sb.from('pred_questions').update({answer:pend[id]}).eq('id',id).select();
+  if(error)return alert('خطأ في كارت #'+id+': '+error.message);
+  if(!data.length)return alert('مش مسموح، للأدمن بس');
+  if(q)q.answer=pend[id];
+ }
+ P.lastSave=snap;
+ P.pend={};
+ drawPred();
+}
+
+async function undoLastSave(){
+ if(!P.lastSave)return alert('مفيش حفظ سابق ترجع له');
+ if(!confirm('ترجع نتائج آخر حفظ زي ما كانت؟'))return;
+ for(const id of Object.keys(P.lastSave)){
+  const v=P.lastSave[id];
+  const {error}=await sb.from('pred_questions').update({answer:v}).eq('id',id);
+  if(error)return alert('خطأ: '+error.message);
+  const q=P.q.find(x=>x.id==id);if(q)q.answer=v;
+ }
+ P.lastSave=null;P.pend={};
  drawPred();
 }
 
