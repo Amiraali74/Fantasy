@@ -521,7 +521,7 @@ async function predictions(r){
   P.round=rounds.includes(want)?want:(rounds[rounds.length-1]||null);
   drawPred();
  }catch(e){
-  const miss=/pred_|relation|schema cache/i.test(e.message);
+  const miss=/42P01|PGRST205|relation .* does not exist|could not find the table .*schema cache/i.test(e.message);
   show(nav('p')+'<div class="card err">'+(miss?'جداول التوقعات لسه مش متعملة في Supabase، شغّل ملف الـ SQL الأول.':'حصل خطأ: '+E(e.message))+'</div><button class="w s" onclick="predictions()">إعادة</button>');
  }
 }
