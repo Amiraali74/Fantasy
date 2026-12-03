@@ -594,7 +594,7 @@ function drawPred(){
  </table>
  <p class="mu">نقط التيم = مجموع نقط العضوين من كل الجولات اللي نتيجتها اتحسمت. وتوقعات الباقي بتظهر بعد الديدلاين.</p></div>
  ${form}
- ${(!locked&&answered>0)?`<button class="s w" onclick="cancelAll()">🗑 إلغاء جميع توقعاتي</button>`:''}
+ ${(!locked&&answered>0)?`<button class="s w" onclick="resavePicks()">💾 إعادة حفظ التوقعات</button><button class="s w" onclick="cancelAll()">🗑 إلغاء جميع توقعاتي</button>`:''}
  <button class="s w" onclick="predictions(${P.round})">🔄 تحديث</button>`);
 }
 
@@ -619,6 +619,20 @@ async function cancelPick(qid){
  const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid);
  if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقع. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
  P.a=P.a.filter(x=>x!==cur);
+ drawPred();
+}
+
+async function resavePicks(){
+ const ids=P.q.filter(x=>x.round==P.round).map(x=>x.id);
+ const mine=P.a.filter(x=>x.user_id==uid&&ids.includes(x.question_id));
+ if(!mine.length)return alert('مفيش توقعات عندك في الجولة دي');
+ if(mine.length>5)return alert('مسموح 5 توقعات بس في الجولة');
+ if(!confirm('يعيد حفظ توقعاتك ('+mine.length+' كارت) في الجولة '+P.round+'؟'))return;
+ const {error:de}=await sb.from('pred_answers').delete().eq('user_id',uid).in('question_id',ids);
+ if(de)return alert(/permission|policy|denied/i.test(de.message)?'مش مسموح بمسح التوقعات. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+de.message);
+ const rows=mine.map(x=>({user_id:uid,question_id:x.question_id,pick:x.pick}));
+ const {error:ie}=await sb.from('pred_answers').insert(rows);
+ if(ie)return alert('خطأ في الحفظ: '+ie.message);
  drawPred();
 }
 
