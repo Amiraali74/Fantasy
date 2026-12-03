@@ -570,9 +570,19 @@ function drawPred(){
   <div class="ans">${btn(true,'yes','نعم',q.yes_points)}${btn(false,'no','لأ',q.no_points)}</div>${cancel}${ad}</div>`;
  }).join('');
 
+ const tally=who=>{
+  let ok=0,bad=0;
+  P.q.forEach(q=>{
+   if(q.answer==null)return;
+   const k=(who==uid?mineOf(q.id):pm[who+'_'+q.id]);
+   if(k==null)return;
+   if(k===q.answer)ok++;else bad++;
+  });
+  return{ok,bad};
+ };
  const rows=D.teams.map(t=>{
-  const per=members(t).map(u=>({u,p:P.q.reduce((s,q)=>s+(earned(u.id,q)||0),0)}));
-  return{t,per,tot:per.reduce((s,x)=>s+x.p,0)};
+  const per=members(t).map(u=>({u,p:P.q.reduce((s,q)=>s+(earned(u.id,q)||0),0),...tally(u.id)}));
+  return{t,per,tot:per.reduce((s,x)=>s+x.p,0),ok:per.reduce((s,x)=>s+x.ok,0),bad:per.reduce((s,x)=>s+x.bad,0)};
  }).sort((x,y)=>y.tot-x.tot);
 
  const form=P.adm?`<div class="card"><h3>➕ إضافة كروت جولة (للأدمن)</h3>
@@ -597,7 +607,7 @@ function drawPred(){
  ${P.lastSave?`<button class="s w" onclick="undoLastSave()">↩️ رجوع لآخر حفظ</button>`:''}</div>`:''}
  <div class="card"><h3>🏆 ترتيب التوقعات</h3>
  <table class="pt2"><tr><th>التيم</th><th>نقاط</th></tr>
- ${rows.map((r,i)=>`<tr class="${i==0&&r.tot>0?'first':''}"><td>${E(r.t.name)}<small>${r.per.map(x=>E(x.u.mname||x.u.email)+': '+x.p).join(' • ')}</small></td><td><b>${r.tot}</b></td></tr>`).join('')}
+ ${rows.map((r,i)=>`<tr class="${i==0&&r.tot>0?'first':''}"><td>${E(r.t.name)}<small>${r.per.map(x=>E(x.u.mname||x.u.email)+': '+x.p).join(' • ')}</small><small>✅ ${r.ok} توقع صح • ❌ ${r.bad} توقع غلط</small></td><td><b>${r.tot}</b></td></tr>`).join('')}
  </table>
  <p class="mu">نقط التيم = مجموع نقط العضوين من كل الجولات اللي نتيجتها اتحسمت. وتوقعات الباقي بتظهر بعد الديدلاين.</p></div>
  ${form}
