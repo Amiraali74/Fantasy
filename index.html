@@ -518,6 +518,7 @@ async function predictions(r){
   P.adm=adm.data===true;
   P.pend={};
   P.lastSave=null;
+  P.staged={};
   const rounds=[...new Set(P.q.map(x=>x.round))].sort((x,y)=>x-y);
   const want=r||curTarget(D.b.events).id;
   P.round=rounds.includes(want)?want:(rounds[rounds.length-1]||null);
@@ -533,10 +534,13 @@ function drawPred(){
  const pend=P.pend||{};
  const curAns=q=>(pend[q.id]!==undefined?pend[q.id]:q.answer);
  const npend=Object.keys(pend).length;
+ const staged=P.staged||{};
+ const savedOf=qid=>{const r=P.a.find(x=>x.user_id==uid&&x.question_id==qid);return r?r.pick:null;};
+ const mineOf=qid=>{const v=staged[qid];return v!==undefined?v:savedOf(qid);};
  P.a.forEach(x=>pm[x.user_id+'_'+x.question_id]=x.pick);
  const earned=(who,q)=>{
   if(q.answer==null)return null;
-  const k=pm[who+'_'+q.id];
+  const k=(who==uid?mineOf(q.id):pm[who+'_'+q.id]);
   return(k==null||k!==q.answer)?0:(k?q.yes_points:q.no_points);
  };
  const rounds=[...new Set(P.q.map(x=>x.round))].sort((x,y)=>x-y);
@@ -546,16 +550,18 @@ function drawPred(){
  const qs=P.q.filter(x=>x.round==P.round);
  const ev=D.b.events.find(e=>e.id==P.round);
  const locked=!ev||new Date(ev.deadline_time)<=new Date();
- const answered=qs.filter(q=>pm[uid+'_'+q.id]!=null).length;
+ P.locked=locked;
+ const answered=qs.filter(q=>mineOf(q.id)!=null).length;
+ const unsaved=qs.filter(q=>{const v=staged[q.id];return v!==undefined&&(v??null)!==(savedOf(q.id)??null);}).length;
 
  const full5=answered>=5;
  const mineRound=qs.reduce((s,q)=>s+(earned(uid,q)||0),0);
 
  const cards=qs.map((q,qi)=>{
-  const mine=pm[uid+'_'+q.id],e=earned(uid,q);
+  const mine=mineOf(q.id),e=earned(uid,q);
   const off=locked||(full5&&mine==null);
   const res=q.answer==null||mine==null?'':(e>0?'ok':'bad');
-  const stt=q.answer!=null?(mine==null?'ما جاوبتش':(e>0?'✅ +'+e:'❌ 0')):(mine!=null?'اتحفظ ✓':(locked?'🔒':''));
+  const stt=q.answer!=null?(mine==null?'ما جاوبتش':(e>0?'✅ +'+e:'❌ 0')):(mine!=null?(staged[q.id]!==undefined?'مش محفوظ •':'اتحفظ ✓'):(locked?'🔒':''));
   const btn=(v,cls,txt,pts)=>`<button class="${cls} ${mine===v?'on':''}" ${off?'disabled':''} onclick="pick(${q.id},${v})">${txt}${curAns(q)===v?' ✔':''}<small>+${pts} نقطة</small></button>`;
   const ad=P.adm?`<div class="ad"><span>الإجابة الصح:</span><button class="s ${curAns(q)===true?'cur':''}" onclick="markAns(${q.id},true)">نعم</button><button class="s ${curAns(q)===false?'cur':''}" onclick="markAns(${q.id},false)">لا</button><button class="s" onclick="markAns(${q.id},null)">مسح الإجابة</button><span class="sp"></span><button class="s" onclick="cardForm(${q.id})">✏️ تعديل</button><button class="s" onclick="delCard(${q.id})">🗑 حذف</button></div>`:'';
   const cancel=(mine!=null&&!locked)?`<button class="s w" onclick="cancelPick(${q.id})">✖ إلغاء توقعي</button>`:'';
@@ -580,8 +586,9 @@ function drawPred(){
  show(`${nav('p')}
  <div class="card"><h3>🎯 توقعات الجولة ${P.round}</h3>${chips}
  <p class="mu">${locked?'🔒 الديدلاين عدّى، التعديل اتقفل':'آخر ميعاد للتعديل: '+new Date(ev.deadline_time).toLocaleString('ar-EG')}</p>
- <p class="mu">اختار <b>5 كروت بس</b> من العشرة وجاوب عليهم بنعم أو لأ. لو توقعك طلع صح بتاخد النقط المكتوبة تحت اختيارك. تقدر تغيّر لحد الديدلاين، ودوسة تانية على نفس الاختيار بتمسحه وتفضيلك مكان لكارت تاني.</p>
+ <p class="mu">اختار <b>5 كروت بس</b> من العشرة وجاوب عليهم بنعم أو لأ. لو توقعك طلع صح بتاخد النقط المكتوبة تحت اختيارك. تقدر تغيّر لحد الديدلاين، ودوسة تانية على نفس الاختيار بتمسحه وتفضيلك مكان لكارت تاني. مفيش حاجة بتتحفظ غير لما تدوس 💾 حفظ توقعاتي تحت.</p>
  <div class="mu">جاوبت <b>${answered}</b> من 5 • نقطك في الجولة: <b>${mineRound}</b></div>
+ ${unsaved?`<div class="mu">⚠️ في <b>${unsaved}</b> توقع لسه متحفظش — انزل تحت ودوس 💾 حفظ توقعاتي.</div>`:''}
  ${P.adm&&npend?`<div class="mu">⚠️ في <b>${npend}</b> تغيير مش محفوظ لسه — انزل تحت واضغط حفظ نتائج التوقعات.</div>`:''}${P.adm?`<button class="s w" onclick="cardForm(null)">➕ إضافة كارت لهذه الجولة</button>`:''}</div>
  <div class="pg">${cards}</div>
  ${P.adm?`<div class="card"><h3>💾 نتائج الجولة ${P.round}</h3>
@@ -594,56 +601,62 @@ function drawPred(){
  </table>
  <p class="mu">نقط التيم = مجموع نقط العضوين من كل الجولات اللي نتيجتها اتحسمت. وتوقعات الباقي بتظهر بعد الديدلاين.</p></div>
  ${form}
- ${(!locked&&answered>0)?`<button class="s w" onclick="resavePicks()">💾 إعادة حفظ التوقعات</button><button class="s w" onclick="cancelAll()">🗑 إلغاء جميع توقعاتي</button>`:''}
+ ${!locked?`<button class="s w" onclick="savePicks()">💾 حفظ توقعاتي</button><button class="s w" onclick="cancelAll()">🗑 إلغاء جميع توقعاتي</button>`:''}
  <button class="s w" onclick="predictions(${P.round})">🔄 تحديث</button>`);
 }
 
-async function pick(qid,v){
- const cur=P.a.find(x=>x.user_id==uid&&x.question_id==qid);
- const closed='الديدلاين عدّى، مينفعش تعدل';
- if(cur&&cur.pick===v){
-  const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid);
-  if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقع. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
-  P.a=P.a.filter(x=>x!==cur);
- }else{
-  const {error}=await sb.from('pred_answers').upsert({user_id:uid,question_id:qid,pick:v},{onConflict:'user_id,question_id'});
-  if(error)return alert(/limit/i.test(error.message)?'مسموح 5 توقعات بس في الجولة، امسح توقع الأول':/row-level|policy/i.test(error.message)?closed:'خطأ: '+error.message);
-  if(cur)cur.pick=v;else P.a.push({user_id:uid,question_id:qid,pick:v});
+function pick(qid,v){
+ if(P.locked)return alert('الديدلاين عدّى، مينفعش تعدل');
+ P.staged=P.staged||{};
+ const cur=(()=>{const v2=P.staged[qid];if(v2!==undefined)return v2;const r=P.a.find(x=>x.user_id==uid&&x.question_id==qid);return r?r.pick:null;})();
+ if(cur===v){P.staged[qid]=null;}
+ else{
+  const qs=P.q.filter(x=>x.round==P.round);
+  const cnt=qs.filter(q=>{const v2=P.staged[q.id];if(v2!==undefined)return v2!=null;const r=P.a.find(x=>x.user_id==uid&&x.question_id==q.id);return !!r;}).length;
+  if(cur==null&&cnt>=5)return alert('مسموح 5 توقعات بس. امسح توقع الأول');
+  P.staged[qid]=v;
  }
  drawPred();
 }
 
-async function cancelPick(qid){
- const cur=P.a.find(x=>x.user_id==uid&&x.question_id==qid);
- if(!cur)return;
- const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).eq('question_id',qid);
- if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقع. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
- P.a=P.a.filter(x=>x!==cur);
+function cancelPick(qid){
+ if(P.locked)return alert('الديدلاين عدّى');
+ P.staged=P.staged||{};
+ P.staged[qid]=null;
  drawPred();
 }
 
-async function resavePicks(){
+async function savePicks(){
+ if(P.locked)return alert('الديدلاين عدّى');
  const ids=P.q.filter(x=>x.round==P.round).map(x=>x.id);
- const mine=P.a.filter(x=>x.user_id==uid&&ids.includes(x.question_id));
- if(!mine.length)return alert('مفيش توقعات عندك في الجولة دي');
- if(mine.length>5)return alert('مسموح 5 توقعات بس في الجولة');
- if(!confirm('يعيد حفظ توقعاتك ('+mine.length+' كارت) في الجولة '+P.round+'؟'))return;
+ const staged=P.staged||{};
+ const picks=[];
+ for(const id of ids){
+  let v;
+  if(staged[id]!==undefined)v=staged[id];
+  else{const r=P.a.find(x=>x.user_id==uid&&x.question_id==id);v=r?r.pick:null;}
+  if(v!=null)picks.push({user_id:uid,question_id:id,pick:v});
+ }
+ if(picks.length>5)return alert('مسموح 5 توقعات بس في الجولة');
+ if(!confirm('تحفظ توقعاتك ('+picks.length+' كارت) في الجولة '+P.round+'؟'))return;
  const {error:de}=await sb.from('pred_answers').delete().eq('user_id',uid).in('question_id',ids);
- if(de)return alert(/permission|policy|denied/i.test(de.message)?'مش مسموح بمسح التوقعات. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+de.message);
- const rows=mine.map(x=>({user_id:uid,question_id:x.question_id,pick:x.pick}));
- const {error:ie}=await sb.from('pred_answers').insert(rows);
- if(ie)return alert('خطأ في الحفظ: '+ie.message);
+ if(de)return alert(/permission|policy|denied/i.test(de.message)?'مش مسموح بحفظ التوقعات. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+de.message);
+ if(picks.length){
+  const {error:ie}=await sb.from('pred_answers').insert(picks);
+  if(ie)return alert('خطأ في الحفظ: '+ie.message);
+ }
+ P.staged={};
+ P.a=P.a.filter(x=>!(x.user_id==uid&&ids.includes(x.question_id)));
+ picks.forEach(x=>P.a.push({user_id:uid,question_id:x.question_id,pick:x.pick}));
+ alert('تم حفظ توقعاتك ('+picks.length+' كارت) ✅');
  drawPred();
 }
 
 async function cancelAll(){
- const ids=P.q.filter(x=>x.round==P.round).map(x=>x.id);
- const mine=P.a.filter(x=>x.user_id==uid&&ids.includes(x.question_id));
- if(!mine.length)return alert('مفيش توقعات في الجولة دي تمسحها');
- if(!confirm('تلغي كل توقعاتك في الجولة '+P.round+' وتختار من الأول؟'))return;
- const {error}=await sb.from('pred_answers').delete().eq('user_id',uid).in('question_id',ids);
- if(error)return alert(/permission|policy|denied/i.test(error.message)?'مش مسموح بمسح التوقعات. شغّل صلاحيات pred_answers في Supabase (grant + policy)':'خطأ: '+error.message);
- P.a=P.a.filter(x=>!(x.user_id==uid&&ids.includes(x.question_id)));
+ if(P.locked)return alert('الديدلاين عدّى');
+ if(!confirm('تلغي كل توقعاتك في الجولة '+P.round+'؟ هتختار من الأول وبعدين تدوس حفظ توقعاتي.'))return;
+ P.staged={};
+ P.q.filter(x=>x.round==P.round).forEach(q=>{P.staged[q.id]=null;});
  drawPred();
 }
 
