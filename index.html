@@ -580,6 +580,22 @@ function drawPred(){
   });
   return{ok,bad};
  };
+ const savedPts=(u,rq)=>rq.reduce((s,q)=>{
+  const k=pm[u.id+'_'+q.id];
+  if(q.answer==null||k==null||k!==q.answer)return s;
+  return s+(k?q.yes_points:q.no_points);
+ },0);
+ const roundWins=[];
+ rounds.forEach(r=>{
+  const rq=P.q.filter(q=>q.round==r&&q.answer!=null);
+  if(!rq.length)return;
+  const tot=D.teams.map(t=>({t,pts:members(t).reduce((s,u)=>s+savedPts(u,rq),0)}));
+  const best=Math.max(...tot.map(x=>x.pts));
+  if(!(best>0))return;
+  roundWins.push({r,pts:best,winners:tot.filter(x=>x.pts===best).map(x=>x.t)});
+ });
+ const wins={};
+ roundWins.forEach(x=>x.winners.forEach(t=>{wins[t.id]=(wins[t.id]||0)+1;}));
  const rows=D.teams.map(t=>{
   const per=members(t).map(u=>({u,p:P.q.reduce((s,q)=>s+(earned(u.id,q)||0),0),...tally(u.id)}));
   return{t,per,tot:per.reduce((s,x)=>s+x.p,0),ok:per.reduce((s,x)=>s+x.ok,0),bad:per.reduce((s,x)=>s+x.bad,0)};
@@ -606,10 +622,15 @@ function drawPred(){
  ${npend?`<button class="w" onclick="saveResults()">💾 حفظ نتائج التوقعات</button><button class="s w" onclick="undoResults()">↩️ تراجع عن التغييرات</button>`:''}
  ${P.lastSave?`<button class="s w" onclick="undoLastSave()">↩️ رجوع لآخر حفظ</button>`:''}</div>`:''}
  <div class="card"><h3>🏆 ترتيب التوقعات</h3>
- <table class="pt2"><tr><th>التيم</th><th>نقاط</th></tr>
- ${rows.map((r,i)=>`<tr class="${i==0&&r.tot>0?'first':''}"><td>${E(r.t.name)}<small>${r.per.map(x=>E(x.u.mname||x.u.email)+': '+x.p).join(' • ')}</small><small>✅ ${r.ok} توقع صح • ❌ ${r.bad} توقع غلط</small></td><td><b>${r.tot}</b></td></tr>`).join('')}
+ <table class="pt2"><tr><th>التيم</th><th>نقاط</th><th>فوز</th></tr>
+ ${rows.map((r,i)=>`<tr class="${i==0&&r.tot>0?'first':''}"><td>${E(r.t.name)}<small>${r.per.map(x=>E(x.u.mname||x.u.email)+': '+x.p).join(' • ')}</small><small>✅ ${r.ok} توقع صح • ❌ ${r.bad} توقع غلط</small></td><td><b>${r.tot}</b></td><td><b>${wins[r.t.id]||0}</b></td></tr>`).join('')}
  </table>
  <p class="mu">نقط التيم = مجموع نقط العضوين من كل الجولات اللي نتيجتها اتحسمت. وتوقعات الباقي بتظهر بعد الديدلاين.</p></div>
+ <div class="card"><h3>🏅 سجل الفوز بالتوقعات</h3>
+ ${roundWins.length?roundWins.map(x=>`<p class="mu">الفريق الفائز في توقعات الجولة ${x.r} هو: <b>${x.winners.map(t=>E(t.name)).join(' و ')}</b> — ${x.pts} نقطة</p>`).join(''):'<p class="mu">لسه مفيش جولة نتيجتها اتحسمت.</p>'}
+ ${roundWins.length?`<table class="pt2"><tr><th>التيم</th><th>جولات فاز فيها</th></tr>
+ ${D.teams.map(t=>({t,w:wins[t.id]||0})).sort((a,b)=>b.w-a.w||a.t.name.localeCompare(b.t.name)).map(x=>`<tr><td>${E(x.t.name)}</td><td><b>${x.w}</b></td></tr>`).join('')}
+ </table><p class="mu">كل جولة توقعات ليها فايز واحد. لو اتعادلوا في النقط، الاتنين بياخدوا الفوز.</p>`:''}</div>
  ${form}
  ${!locked?`<button class="s w" onclick="savePicks()">💾 حفظ توقعاتي</button><button class="s w" onclick="cancelAll()">🗑 إلغاء جميع توقعاتي</button>`:''}
  <button class="s w" onclick="predictions(${P.round})">🔄 تحديث</button>`);
