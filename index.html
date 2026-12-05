@@ -292,7 +292,7 @@ async function main(){
 
 const members=t=>D.users.filter(u=>u.team_id==t.id);
 const allFull=()=>D.teams.length==6&&D.teams.every(t=>members(t).length==2);
-const startRound=()=>Math.max(...D.teams.map(t=>t.start_round||1));
+const startRound=()=>{const a=D.teams.map(t=>+t.start_round).filter(n=>n>0);return a.length?Math.min(...a):9999;};
 
 /* نظام النقاط */
 
@@ -336,12 +336,13 @@ async function finalize(){
  for(const e of D.b.events.filter(e=>e.finished&&e.data_checked&&e.id>=sr)){
   if(D.rounds.some(r=>r.round==e.id))continue;
 
+  const TT=T.filter(t=>(+t.start_round||1)<=e.id);
   const sc=[];
-  for(const t of T)sc.push(await score(t,e.id));
+  for(const t of TT)sc.push(await score(t,e.id));
 
   const tot=sc.map(x=>x.total),vals=[...new Set(tot)].sort((a,b)=>b-a);
 
-  const rows=T.map((t,i)=>({
+  const rows=TT.map((t,i)=>({
    round:e.id,
    team_id:t.id,
    player1_points:0,
@@ -371,7 +372,7 @@ async function render(){
  let live={};
 
  if(started){
-  for(const t of teams){
+  for(const t of teams.filter(x=>(+x.start_round||1)<=cur.id)){
    try{
     live[t.id]=await score(t,cur.id);
    }catch(e){
