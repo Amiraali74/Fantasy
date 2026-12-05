@@ -336,12 +336,12 @@ async function finalize(){
  for(const e of D.b.events.filter(e=>e.finished&&e.data_checked&&e.id>=sr)){
   if(D.rounds.some(r=>r.round==e.id))continue;
 
-  const TT=T.filter(t=>(+t.start_round||1)<=e.id);
-  const sc=[];
-  for(const t of TT)sc.push(await score(t,e.id));
+  const TT=[],sc=[];
+  for(const t of T.filter(x=>(+x.start_round||1)<=e.id)){try{sc.push(await score(t,e.id));TT.push(t);}catch(_){}}
 
   const tot=sc.map(x=>x.total),vals=[...new Set(tot)].sort((a,b)=>b-a);
 
+  if(!TT.length)continue;
   const rows=TT.map((t,i)=>({
    round:e.id,
    team_id:t.id,
